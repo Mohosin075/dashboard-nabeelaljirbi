@@ -152,7 +152,10 @@ export default function DoctorsPage() {
 
         {canManageRoster && (
           <Button
-            onClick={() => setIsRequestsOpen(true)}
+            onClick={() => {
+              setIsRequestsOpen(true);
+              void fetchJoinRequests();
+            }}
             className="relative flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
           >
             <UserPlus className="h-4 w-4" />
