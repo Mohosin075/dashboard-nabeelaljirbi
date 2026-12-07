@@ -10,6 +10,13 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useLanguage } from '@/contexts/language-context';
 import { bookingStatuses as statuses, bookingStatusLabel, normalizeBookingStatus } from '@/lib/booking-status';
 
+const rowActions: Record<string, string[]> = {
+  PENDING: ['CONFIRMED', 'CANCELLED', 'DOCTOR_ABSENT'],
+  CONFIRMED: ['ARRIVED', 'COMPLETE', 'CANCELLED', 'DOCTOR_ABSENT', 'PATIENT_NO_SHOW'],
+  ARRIVED: ['COMPLETE', 'CANCELLED', 'DOCTOR_ABSENT', 'PATIENT_NO_SHOW'],
+  INPROGRESS: ['COMPLETE', 'CANCELLED', 'DOCTOR_ABSENT', 'PATIENT_NO_SHOW'],
+};
+
 const selectClass = 'rounded-md border bg-background p-2 text-sm';
 function BookingManagementContent() {
   const searchParams = useSearchParams();
@@ -105,19 +112,27 @@ function BookingManagementContent() {
       live = false;
     };
   }, [filters.clinicId, filters.doctorId, filters.searchTerm]);
-  const apply = async () => {
-    if (!window.confirm(`${t('applyToSelected', 'Apply to selected')} (${selected.length}): ${statusLabel(action)}?`))
+  const apply = async (ids: string[], nextAction: string, actionReason: string) => {
+    if (!window.confirm(`${t('applyToSelected', 'Apply to selected')} (${ids.length}): ${statusLabel(nextAction)}?`))
       return;
     setBusy(true);
     setError('');
     try {
-      setResult(await phaseOne.post('bookings/bulk', { ids: selected, action, reason }));
+      setResult(await phaseOne.post('bookings/bulk', { ids, action: nextAction, reason: actionReason }));
       await load();
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
       setBusy(false);
     }
+  };
+  const applyToRow = (id: string, nextAction: string) => {
+    const needsReason = ['CANCELLED', 'DOCTOR_ABSENT', 'PATIENT_NO_SHOW'].includes(nextAction);
+    const actionReason = needsReason
+      ? window.prompt(t('absenceOrCancellationReason', 'Reason for cancellation or absence'))?.trim()
+      : '';
+    if (needsReason && !actionReason) return;
+    void apply([id], nextAction, actionReason ?? '');
   };
   const download = async (format: string) => {
     setBusy(true);
@@ -152,6 +167,9 @@ function BookingManagementContent() {
               onChange={(e) => change('searchTerm', e.target.value)}
             />
           </label>
+          <details className="md:col-span-3 xl:col-span-4 order-last">
+            <summary className="cursor-pointer text-sm font-medium">{t('moreFilters', 'More filters')}</summary>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
           <label className="text-sm">
             {t('clinic', 'Clinic')}
             <select
@@ -203,6 +221,8 @@ function BookingManagementContent() {
               {t('patientSearchHint', 'Use name or phone search to narrow patient choices.')}
             </span>
           </label>
+            </div>
+          </details>
           <label className="text-sm">
             {t('status', 'Status')}
             <select
@@ -278,6 +298,20 @@ function BookingManagementContent() {
         <Card>
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
             <span>{selected.length}/100 {t('selected', 'selected')}</span>
+            <Button
+              variant="outline"
+              disabled={busy || loading || !rows.length}
+              onClick={() => setSelected(rows.slice(0, 100).map((row) => row.id))}
+            >
+              {rows.length > 100
+                ? t('selectFirst100', 'Select first 100')
+                : t('selectPage', 'Select page')}
+            </Button>
+            {selected.length > 0 && (
+              <Button variant="ghost" disabled={busy} onClick={() => setSelected([])}>
+                {t('clearSelection', 'Clear selection')}
+              </Button>
+            )}
             <select
               aria-label={t("Bulk action", "Bulk action")}
               className={selectClass}
@@ -309,7 +343,7 @@ function BookingManagementContent() {
                 (['CANCELLED', 'DOCTOR_ABSENT', 'PATIENT_NO_SHOW'].includes(action) &&
                   !reason.trim())
               }
-              onClick={apply}
+              onClick={() => apply(selected, action, reason)}
             >
               {t('applyToSelected', 'Apply to selected')}
             </Button>
@@ -361,6 +395,7 @@ function BookingManagementContent() {
                       'Patient fee',
                       'Clinic fee',
                       'Model / Country',
+                      ...(canEdit ? ['Update status'] : []),
                     ].map((h) => (
                       <th key={h} className="border-b p-3">
                         {t(h, h)}
@@ -410,6 +445,24 @@ function BookingManagementContent() {
                         <br />
                         {row.feeCountry ? t(row.feeCountry.toLowerCase(), row.feeCountry) : t('historicalCountryUnspecified', 'Historical country unspecified')}
                       </td>
+                      {canEdit && (
+                        <td className="p-3">
+                          {(rowActions[row.status] || []).length > 0 && (
+                            <select
+                              aria-label={`${t('updateBookingStatus', 'Update booking status')} ${row.serialNumber}`}
+                              className={selectClass}
+                              value=""
+                              disabled={busy}
+                              onChange={(e) => applyToRow(row.id, e.target.value)}
+                            >
+                              <option value="" disabled>{t('updateBookingStatus', 'Update booking status')}</option>
+                              {(rowActions[row.status] ?? []).map((next) => (
+                                <option key={next} value={next}>{statusLabel(next)}</option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
