@@ -103,7 +103,9 @@ export default function ClinicsPage() {
       setSavingPayment(true);
       await adminService.updateClinicPaymentSettings(paymentClinic.clinicId || paymentClinic.id, {
         collectionMode: paymentMode,
-        serviceFeePercentage: Number(patientPercentage),
+        ...(paymentMode === 'MODE_B' && {
+          serviceFeePercentage: patientPercentage.trim() ? Number(patientPercentage) : null,
+        }),
       });
       setPaymentClinic(null);
       await fetchClinics();
@@ -538,6 +540,7 @@ export default function ClinicsPage() {
                   min="0"
                   max="100"
                   step="0.01"
+                  placeholder={t('useCountryFee', 'Use country default')}
                   value={patientPercentage}
                   onChange={(e) => setPatientPercentage(e.target.value)}
                 />
@@ -552,7 +555,7 @@ export default function ClinicsPage() {
           </div>
           <DialogFooter>
             <Button
-              disabled={savingPayment || !canEditFinance || patientPercentage.trim() === ''}
+              disabled={savingPayment || !canEditFinance}
               onClick={savePaymentSettings}
             >
               {t('save', 'Save')}
@@ -671,7 +674,7 @@ export default function ClinicsPage() {
                   onClick={() => {
                     setPaymentClinic(clinic);
                     setPaymentMode(clinic.collectionMode || 'MODE_A');
-                    setPatientPercentage(String(clinic.serviceFeePercentage ?? 10));
+                    setPatientPercentage(clinic.patientFeePercentageOverride?.toString() ?? '');
                   }}
                 >
                   {t('bookingPaymentSettings', 'Booking payment settings')} (

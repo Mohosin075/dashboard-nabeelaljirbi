@@ -222,6 +222,8 @@ export default function SettlementsPage() {
     fetchSettlements();
   }, [statusFilter, page, pageSize, startDate, endDate, activeSearch]);
 
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+
   const fetchSettlements = async () => {
     try {
       setLoading(true);
@@ -232,6 +234,7 @@ export default function SettlementsPage() {
       const items = res.data.data || [];
       const total = res.data.meta?.total || items.length;
       setSettlements(items);
+      setStatusCounts(res.data.meta?.statusCounts ?? {});
       setTotalCount(total);
       setTotalPages(Math.max(1, Math.ceil(total / pageSize)));
     } catch (err: any) {
@@ -290,8 +293,8 @@ export default function SettlementsPage() {
   };
 
   // KPI Calculations
-  const pendingCount = settlements.filter((s) => s.status === 'PENDING').length;
-  const approvedCount = settlements.filter((s) => s.status === 'APPROVED').length;
+  const pendingCount = statusCounts['PENDING'] ?? 0;
+  const approvedCount = statusCounts['APPROVED'] ?? 0;
 
   return (
     <div className="space-y-6">
@@ -307,7 +310,7 @@ export default function SettlementsPage() {
           <p className="mt-1 text-sm text-gray-500">
             {t(
               'settlementsSub',
-              'Lifecycle: Settlement Request -> Review/Approval Processing -> Completed with reference and payout receipt.'
+              'Lifecycle: Settlement Request -> Review/Approval Processing -> Completed with a reference, a receipt, or both.'
             )}
           </p>
         </div>
@@ -375,7 +378,7 @@ export default function SettlementsPage() {
               <TrendingUp className="h-5 w-5 text-emerald-600" />
             </div>
             <div className="mt-2 text-2xl font-bold text-emerald-900">
-              {settlements.filter((s) => s.status === 'COMPLETED').length}
+              {statusCounts['COMPLETED'] ?? 0}
             </div>
             <p className="mt-1 text-xs text-emerald-700">
               {t('completedPayoutsSub', 'Disbursed with proof of receipt')}
@@ -949,6 +952,9 @@ export default function SettlementsPage() {
               </Select>
             </div>
 
+            <p className="text-sm">
+              {t('payoutProofRequirement', 'To mark a payout paid, enter a transfer reference, attach a receipt, or provide both.')}
+            </p>
             <div>
               <Label htmlFor="reference">
                 {t('bankReference', 'Payment Reference / Transaction ID')}
@@ -1006,7 +1012,14 @@ export default function SettlementsPage() {
             </Button>
             <Button
               onClick={handleUpdateStatus}
-              disabled={isReadOnly || processLoading}
+              disabled={
+                isReadOnly ||
+                processLoading ||
+                (processForm.status === 'COMPLETED' &&
+                  !processForm.reference.trim() &&
+                  !processForm.receiptUrl &&
+                  !receiptFile)
+              }
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
               {isReadOnly

@@ -42,6 +42,7 @@ export interface Clinic {
   serviceFree?: number;
   collectionMode?: 'MODE_A' | 'MODE_B';
   serviceFeePercentage?: number;
+  patientFeePercentageOverride?: number | null;
   wallet?: number;
   trial?: boolean;
   status?: 'ACTIVE' | 'SUSPENDED' | 'DELETED';
@@ -307,6 +308,7 @@ export interface PaginatedResponse<T> {
       page: number;
       limit: number;
       total: number;
+      statusCounts?: Record<string, number>;
     };
     data: T[];
   };
@@ -315,7 +317,7 @@ export interface PaginatedResponse<T> {
 export const adminService = {
   async updateClinicPaymentSettings(
     clinicId: string,
-    data: { collectionMode: string; serviceFeePercentage: number }
+    data: { collectionMode: string; serviceFeePercentage?: number | null }
   ) {
     return apiClient.patch(`/admin/clinic-payment-settings/${clinicId}`, data);
   },
